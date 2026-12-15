@@ -1,0 +1,205 @@
+
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  nodeVersion: '24.x'
+  frontendAppName: 'Pms-Web'
+
+steps:
+
+# 1. Install Node.js
+- task: NodeTool@0
+  displayName: 'Install Node.js'
+  inputs:
+    versionSpec: '$(nodeVersion)'
+
+# 2. Retrieve encryption key from FRONTEND App Service
+- task: AzureCLI@2
+  displayName: 'Retrieve Next.js Encryption Key'
+  inputs:
+    azureSubscription: 'AAPMOR_SUB_PAY (7619bba4-57d2-4ccf-a727-1ae269be7e5d)'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      set -euo pipefail
+
+      APP_NAME="$(frontendAppName)"
+
+      echo "Searching for frontend App Service: $APP_NAME"
+
+      RESOURCE_GROUP=$(az webapp list \
+        --query "[?name=='${APP_NAME}'].resourceGroup | [0]" \
+        --output tsv)
+
+      if [ -z "$RESOURCE_GROUP" ] || [ "$RESOURCE_GROUP" = "None" ]; then
+        echo "ERROR: Frontend App Service not found."
+        exit 1
+      fi
+
+      echo "Frontend App Service found."
+
+      ENCRYPTION_KEY=$(az webapp config appsettings list \
+        --name "$APP_NAME" \
+        --resource-group "$RESOURCE_GROUP" \
+        --query "[?name=='NEXT_SERVER_ACTIONS_ENCRYPTION_KEY'].value | [0]" \
+        --output tsv)
+
+      if [ -z "$ENCRYPTION_KEY" ] || [ "$ENCRYPTION_KEY" = "None" ]; then
+        echo "ERROR: NEXT_SERVER_ACTIONS_ENCRYPTION_KEY not found."
+        exit 1
+      fi
+
+      KEY_BYTES=$(printf '%s' "$ENCRYPTION_KEY" | base64 -d 2>/dev/null | wc -c | tr -d ' ')
+
+      if [ "$KEY_BYTES" != "16" ] && \
+         [ "$KEY_BYTES" != "24" ] && \
+         [ "$KEY_BYTES" != "32" ]; then
+        echo "ERROR: Encryption key has an invalid length."
+        exit 1
+      fi
+
+      echo "Encryption key retrieved and validated."
+
+      echo "##vso[task.setvariable variable=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY;issecret=true]$ENCRYPTION_KEY"
+
+      unset ENCRYPTION_KEY
+
+# 3. Install dependencies
+- script: |
+    node -v
+    npm -v
+    npm ci
+  displayName: 'Install Dependencies'
+
+# 4. Build Next.js standalone application
+- script: |
+    echo "Building Next.js application..."
+    echo "Deployment version: $(Build.BuildId)"
+
+    npm run build
+  displayName: 'Build Next.js Standalone Application'
+  env:
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: $(NEXT_SERVER_ACTIONS_ENCRYPTION_KEY)
+    DEPLOYMENT_VERSION: $(Build.BuildId)
+
+# 5. Validate Next.js build output
+- script: |
+    set -e
+
+    echo "Validating Next.js build..."
+
+    test -f ".next/BUILD_ID"
+    test -f ".next/server/server-reference-manifest.json"
+    test -f ".next/standalone/server.js"
+
+    echo "Next.js Build ID:"
+    cat .next/BUILD_ID
+
+    echo ""
+    echo "Server Actions manifest found."
+
+    echo "Next.js build validation completed."
+  displayName: 'Validate Next.js Build and Server Actions'
+
+# 6. Prepare standalone output
+- script: |
+    set -e
+
+    STANDALONE=".next/standalone"
+
+    if [ ! -f "$STANDALONE/server.js" ]; then
+      echo "ERROR: Standalone server.js not found!"
+      exit 1
+    fi
+
+    if [ -d "public" ]; then
+      mkdir -p "$STANDALONE/public"
+      cp -a public/. "$STANDALONE/public/"
+    fi
+
+    if [ ! -d ".next/static" ]; then
+      echo "ERROR: .next/static directory not found!"
+      exit 1
+    fi
+
+    mkdir -p "$STANDALONE/.next/static"
+    cp -a .next/static/. "$STANDALONE/.next/static/"
+
+    echo "Standalone output prepared successfully."
+    ls -l "$STANDALONE/server.js"
+
+  displayName: 'Prepare Standalone Output'
+
+# 7. Collect standalone runtime files
+- task: CopyFiles@2
+  displayName: 'Collect Standalone Runtime Files'
+  inputs:
+    SourceFolder: '$(Build.SourcesDirectory)/.next/standalone'
+    Contents: '**'
+    TargetFolder: '$(Build.ArtifactStagingDirectory)/app'
+    CleanTargetFolder: true
+
+# 8. Validate deployment package
+- script: |
+    set -e
+
+    APP="$(Build.ArtifactStagingDirectory)/app"
+
+    echo "Checking deployment structure..."
+
+    test -f "$APP/server.js"
+    test -f "$APP/package.json"
+    test -d "$APP/node_modules"
+    test -f "$APP/.next/BUILD_ID"
+    test -d "$APP/.next/static"
+    test -d "$APP/.next/server"
+    test -f "$APP/.next/server/server-reference-manifest.json"
+
+    echo "Deployment Build ID:"
+    cat "$APP/.next/BUILD_ID"
+
+    echo ""
+    echo "Standalone deployment structure verified."
+
+  displayName: 'Validate Standalone Deployment'
+
+# 9. Create package directory
+- script: |
+    mkdir -p "$(Build.ArtifactStagingDirectory)/package"
+  displayName: 'Create Package Directory'
+
+# 10. Create deployment ZIP
+- task: ArchiveFiles@2
+  displayName: 'Create Linux Deployment ZIP'
+  inputs:
+    rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/app'
+    includeRootFolder: false
+    archiveType: 'zip'
+    archiveFile: '$(Build.ArtifactStagingDirectory)/package/nextjs-app.zip'
+    replaceExistingArchive: true
+
+# 11. Publish pipeline artifact
+- task: PublishPipelineArtifact@1
+  displayName: 'Publish Deployment Package'
+  inputs:
+    targetPath: '$(Build.ArtifactStagingDirectory)/package'
+    artifact: 'drop'
+    publishLocation: 'pipeline'
+
+# 12. Deploy to frontend Linux App Service
+- task: AzureWebApp@1
+  displayName: 'Deploy PMS Frontend to Linux App Service'
+  inputs:
+    azureSubscription: 'AAPMOR_SUB_PAY (7619bba4-57d2-4ccf-a727-1ae269be7e5d)'
+    appType: 'webAppLinux'
+    appName: 'Pms-Web'
+    runtimeStack: 'NODE|24-lts'
+    startUpCommand: 'node server.js'
+    package: '$(Build.ArtifactStagingDirectory)/package/nextjs-app.zip'
+    deploymentMethod: 'zipDeploy'
