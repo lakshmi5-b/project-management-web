@@ -1,0 +1,269 @@
+@import "tailwindcss";
+
+/*
+ * Aapmor PMT design tokens. Brand colors come from the Aapmor logo (see the aapmor-design-system skill).
+ * Neutrals are Tailwind slate. Keep color usage restrained: the UI is neutral, and color carries meaning
+ * (status, priority, selection) rather than decoration.
+ */
+@theme {
+  --color-brand-navy: #091325;
+  --color-brand-navy-hover: #1b2740;
+  --color-brand-blue: #0600ff;
+  --color-brand-periwinkle: #7897ff;
+  --color-brand-50: #eef1ff;
+  --color-brand-100: #dce3ff;
+  --color-brand-200: #bccaff;
+  --color-brand-600: #0600ff;
+  --color-brand-700: #0500cc;
+
+  /*
+   * Named surfaces (frontend-design plan in docs/ui-enhancements.md). Use these instead of raw
+   * white/slate for backgrounds and borders: dark mode swaps them in one place.
+   *   ink      text, primary buttons (the real logo navy, not a tinted near-black)
+   *   canvas   app background behind working surfaces (cool, not cream)
+   *   surface  boards, tables, panels, menus
+   *   line     borders and dividers, one weight
+   */
+  --color-ink: #091325;
+  --color-canvas: #f4f6fb;
+  --color-surface: #ffffff;
+  --color-line: #dce2ee;
+  /* Board lanes: a step deeper than canvas so columns read as wells the cards sit in. */
+  --color-lane: #e6eaf2;
+
+  /* Radius follows hierarchy: controls < rows and cards < dialogs. */
+  --radius-control: 4px;
+  --radius-card: 6px;
+  --radius-dialog: 10px;
+
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Menlo, monospace;
+
+  /*
+   * Depth. Resting surfaces stay flat (borders group them); controls get a hairline lift so they read
+   * as pressable; floating layers (menus, dialogs) get real shadows.
+   */
+  --shadow-control: 0 1px 2px rgb(9 19 37 / 0.06);
+  --shadow-control-inset: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(9 19 37 / 0.18);
+  --shadow-popover: 0 8px 24px -4px rgb(9 19 37 / 0.12), 0 2px 6px -2px rgb(9 19 37 / 0.08), 0 0 0 1px rgb(9 19 37 / 0.06);
+  --shadow-dialog: 0 24px 48px -12px rgb(9 19 37 / 0.28), 0 0 0 1px rgb(9 19 37 / 0.06);
+  --shadow-focus: 0 0 0 3px rgb(6 0 255 / 0.14);
+
+  --animate-fade-in: fade-in 120ms ease-out;
+  --animate-scale-in: scale-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-dialog-in: dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-slide-in-right: slide-in-right 160ms ease-out;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes dialog-in {
+    /* transform only: Tailwind's translate-x utilities use the separate `translate` property. */
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+  }
+  @keyframes slide-in-right {
+    from { transform: translateX(16px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-surface text-[14px] leading-5 text-slate-900 antialiased;
+  }
+  /* Thin, quiet scrollbars everywhere instead of the default chunky ones with arrow buttons. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-300) transparent;
+  }
+  /* Codes, counts and dates line up in columns without a monospace face. */
+  table,
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Tailwind 4 leaves buttons with the default arrow; anything clickable gets the hand. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="combobox"],
+  select:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+  ::selection {
+    @apply bg-brand-100;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-blue;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-slate-400;
+  }
+}
+
+/* The logo's orbit swoosh, periwinkle into Aapmor blue. Progress fills and the odd hero only. */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(90deg, var(--color-brand-periwinkle), var(--color-brand-blue));
+}
+
+/*
+ * App background: the cool canvas with two faint brand glows in the top corners, so working screens
+ * have some colour without competing with the content on them.
+ */
+@utility bg-app {
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(60rem 22rem at 100% -6rem, rgb(120 151 255 / 0.16), transparent 70%),
+    radial-gradient(40rem 18rem at 0% -8rem, rgb(139 92 246 / 0.08), transparent 70%);
+  background-attachment: local;
+}
+
+/* Header wash for hero headers (project summary): brand tint fading to white. */
+@utility bg-hero {
+  background-color: var(--color-surface);
+  background-image:
+    radial-gradient(48rem 16rem at 85% 0%, rgb(120 151 255 / 0.18), transparent 70%),
+    radial-gradient(30rem 14rem at 0% 100%, rgb(139 92 246 / 0.07), transparent 70%);
+}
+
+/*
+ * Scroll areas on the navy sidebar: no visible bar until the pointer or keyboard focus is inside,
+ * then a faint light thumb on a clear track.
+ */
+@utility scrollbar-on-dark {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover,
+  &:focus-within {
+    scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * Rich text (descriptions, comments): the same rules style the editor and the read-only view, so what
+ * people type is what they get. Only the tags the editor can produce are styled.
+ */
+@layer components {
+  .rich-text {
+    font-size: 13px;
+    line-height: 1.5rem;
+    color: var(--color-slate-800);
+    overflow-wrap: anywhere;
+  }
+  .rich-text > * + * {
+    margin-top: 0.5rem;
+  }
+  .rich-text h1,
+  .rich-text h2 {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.5rem;
+    color: var(--color-ink);
+    margin-top: 0.875rem;
+  }
+  .rich-text h3 {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-ink);
+    margin-top: 0.75rem;
+  }
+  .rich-text > :first-child {
+    margin-top: 0;
+  }
+  .rich-text ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  .rich-text ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+  .rich-text li > p {
+    margin: 0;
+  }
+  .rich-text li + li {
+    margin-top: 0.125rem;
+  }
+  .rich-text li::marker {
+    color: var(--color-slate-400);
+  }
+  .rich-text blockquote {
+    border-left: 3px solid var(--color-brand-200);
+    padding-left: 0.75rem;
+    color: var(--color-slate-600);
+  }
+  .rich-text code {
+    border-radius: 4px;
+    background: var(--color-slate-100);
+    padding: 0.1em 0.35em;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-violet-700);
+  }
+  .rich-text pre {
+    overflow-x: auto;
+    border-radius: var(--radius-card);
+    background: var(--color-brand-navy);
+    padding: 0.625rem 0.75rem;
+  }
+  .rich-text pre code {
+    background: transparent;
+    padding: 0;
+    color: #e6eaf2;
+  }
+  .rich-text a {
+    color: var(--color-brand-blue);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .rich-text hr {
+    border-color: var(--color-line);
+    margin-block: 0.75rem;
+  }
+  /* @mention chip: the editor adds .mention; stored HTML keeps data-type. */
+  .rich-text .mention,
+  .rich-text span[data-type="mention"] {
+    border-radius: 9999px;
+    background: var(--color-brand-50);
+    padding: 0.05em 0.45em;
+    font-weight: 500;
+    color: var(--color-brand-700);
+    box-shadow: inset 0 0 0 1px rgb(6 0 255 / 0.15);
+    white-space: nowrap;
+  }
+  .rich-text-editor p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--color-slate-400);
+  }
+}
+
